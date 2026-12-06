@@ -5,6 +5,22 @@ root paths for a beacon fragment, shelter from nocturnal Wisps, and restore the
 camp beacon. All progress is **session-only**: there is no DataStore persistence,
 no purchases, and no promise that inventory survives leaving or a server restart.
 
+## Deployment evidence
+
+On December 6, 2026 the full-place artifact was published as revision **5** to
+place `87572859567710`, universe `10781843820`. Universe visibility remained
+**PRIVATE**. Exact version download matched the local artifact SHA-256
+`3310e9ef3356a7cad3b95c21331286b1765a26a55ed03008d9da650cc0e955d2`.
+The former revision was retained in protected local backup storage.
+
+31 Python build/deployment tests, a server-source mocked-runtime harness, and
+50 client HUD behavior assertions passed. These do not establish engine physics
+or rendering acceptance. A real cloud Luau validation request was attempted and
+returned HTTP 403 (scope not authorized); no engine playtest is claimed.
+
+[Open the private place while signed into its owner account](https://www.roblox.com/games/87572859567710/).
+The experience may still display its original Dashboard name, `first try`.
+
 ## Inspiration and originality
 
 The design brief supplied these approximate concurrent-player snapshots for

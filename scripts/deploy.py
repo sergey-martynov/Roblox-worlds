@@ -97,7 +97,14 @@ def deploy(key, directory, version_type='Saved'):
         validate_target(target, request_json(universe_path, key), request_json(place_path, key))
 
     check()
-    delivery = request_json('/asset-delivery-api/v1/assetId/' + p, key)
+    asset_path = '/assets/v1/assets/' + p
+    asset = request_json(asset_path, key)
+    revision = asset.get('revisionId', '')
+    if asset.get('assetId') != p or asset.get('assetType') != 'Place' or not re.fullmatch(r'[0-9]+', revision):
+        raise RobloxError('Unexpected current asset revision or identity')
+    # Pin the exact latest revision, not the potentially older published delivery.
+    delivery_path = '/asset-delivery-api/v1/assetId/' + p + '/version/' + revision
+    delivery = request_json(delivery_path, key)
     data = download_place(delivery['location'])
     content_type = validate_place(data)
     digest = hashlib.sha256(data).hexdigest()
@@ -106,12 +113,15 @@ def deploy(key, directory, version_type='Saved'):
     backup = directory / (p + '-' + stamp + '.rbxl' + ('x' if content_type == 'application/xml' else ''))
     durable_write(backup, data)
     metadata = {'target': target, 'sha256': digest, 'bytes': len(data), 'versionType': version_type,
+                'original_revision': revision, 'original_isPublished': asset.get('isPublished'),
                 'backup_file': backup.name, 'timestamp_utc': stamp}
     durable_write(backup.with_suffix(backup.suffix + '.json'), json.dumps(metadata, indent=2).encode())
     print('Backup written: {} ({} bytes, SHA256 {})'.format(backup, len(data), digest), flush=True)
     # Recheck visibility/identity and preservation bytes immediately before mutation.
     check()
-    current = request_json('/asset-delivery-api/v1/assetId/' + p, key)
+    if request_json(asset_path, key).get('revisionId') != revision:
+        raise RobloxError('Latest revision changed during backup; refusing stale upload')
+    current = request_json(delivery_path, key)
     if hashlib.sha256(download_place(current['location'])).hexdigest() != digest:
         raise RobloxError('Place changed during backup; refusing to upload stale bytes')
     boundary = 'RobloxWorlds' + digest

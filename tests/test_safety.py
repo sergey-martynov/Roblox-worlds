@@ -54,11 +54,13 @@ class SafetyTests(unittest.TestCase):
             calls.append((path, args))
             if 'asset-delivery' in path:
                 raise d.RobloxError('HTTP 403')
+            if path == '/assets/v1/assets/87572859567710':
+                return {'assetId': '87572859567710', 'assetType': 'Place', 'revisionId': '1', 'isPublished': False}
             return self.place if '/places/' in path else self.universe
         with tempfile.TemporaryDirectory() as tmp, patch.object(d, 'request_json', side_effect=request):
             with self.assertRaises(d.RobloxError):
                 d.deploy('fixture-only', Path(tmp))
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
         self.assertTrue(all(not args for _, args in calls))
 
     def test_saved_upload_is_identical_and_backed_up(self):
@@ -77,6 +79,8 @@ class SafetyTests(unittest.TestCase):
                 return {'done': True, 'response': {'revisionId': '2', 'isPublished': False}}
             if 'asset-delivery' in path:
                 return {'location': 'https://example.rbxcdn.com/fixture'}
+            if path == '/assets/v1/assets/87572859567710':
+                return {'assetId': '87572859567710', 'assetType': 'Place', 'revisionId': '1', 'isPublished': False}
             return self.place if '/places/' in path else self.universe
         with tempfile.TemporaryDirectory() as tmp, patch.object(d, 'request_json', side_effect=request), patch.object(d, 'download_place', return_value=original):
             result = d.deploy('fixture-only', Path(tmp))
@@ -88,9 +92,39 @@ class SafetyTests(unittest.TestCase):
             self.assertFalse(args, 'must not upload after content changed')
             if 'asset-delivery' in path:
                 return {'location': 'https://example.rbxcdn.com/fixture'}
+            if path == '/assets/v1/assets/87572859567710':
+                return {'assetId': '87572859567710', 'assetType': 'Place', 'revisionId': '1', 'isPublished': False}
             return self.place if '/places/' in path else self.universe
         with tempfile.TemporaryDirectory() as tmp, patch.object(d, 'request_json', side_effect=request), patch.object(d, 'download_place', side_effect=[b'<roblox!old', b'<roblox!new']):
             with self.assertRaisesRegex(d.RobloxError, 'changed during backup'):
+                d.deploy('fixture-only', Path(tmp))
+
+    def test_latest_revision_change_stops_upload(self):
+        revision_reads = []
+        def request(path, key, *args):
+            self.assertFalse(args, 'must not upload after revision changed')
+            if 'asset-delivery' in path:
+                self.assertTrue(path.endswith('/version/1'))
+                return {'location': 'https://example.rbxcdn.com/fixture'}
+            if path == '/assets/v1/assets/87572859567710':
+                revision_reads.append(1)
+                return {'assetId': '87572859567710', 'assetType': 'Place',
+                        'revisionId': str(len(revision_reads)), 'isPublished': False}
+            return self.place if '/places/' in path else self.universe
+        with tempfile.TemporaryDirectory() as tmp, patch.object(d, 'request_json', side_effect=request), patch.object(d, 'download_place', return_value=b'<roblox!original'):
+            with self.assertRaisesRegex(d.RobloxError, 'Latest revision changed'):
+                d.deploy('fixture-only', Path(tmp))
+
+    def test_backup_failure_stops_upload(self):
+        def request(path, key, *args):
+            self.assertFalse(args, 'must not upload if backup could not be saved')
+            if 'asset-delivery' in path:
+                return {'location': 'https://example.rbxcdn.com/fixture'}
+            if path == '/assets/v1/assets/87572859567710':
+                return {'assetId': '87572859567710', 'assetType': 'Place', 'revisionId': '1'}
+            return self.place if '/places/' in path else self.universe
+        with tempfile.TemporaryDirectory() as tmp, patch.object(d, 'request_json', side_effect=request), patch.object(d, 'download_place', return_value=b'<roblox!original'), patch.object(d, 'durable_write', side_effect=OSError('fixture disk full')):
+            with self.assertRaises(OSError):
                 d.deploy('fixture-only', Path(tmp))
 
     def test_project_is_model_not_world(self):

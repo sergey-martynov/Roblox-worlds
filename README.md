@@ -44,8 +44,10 @@ migration before adding full-place artifact deployment.
 place. It does not accept arbitrary local files or the development model. It:
 
 1. Checks exact owner, universe/root-place binding, and `PRIVATE` visibility.
-2. Downloads the existing place with Open Cloud Asset Delivery. API keys are sent
-   only to `apis.roblox.com`, never to signed CDN URLs; redirects fail closed.
+2. Reads the current Assets revision and downloads that **exact version** with
+   Open Cloud Asset Delivery (never accidentally an older published version).
+   API keys are sent only to `apis.roblox.com`, never to signed CDN URLs; redirects
+   fail closed. This needs `asset:read` plus the documented delivery permission.
 3. Validates place magic bytes and writes a mode-0600 backup plus SHA-256 metadata
    using exclusive creation and `fsync` before any upload.
 4. Rechecks target and content; aborts if content changed during backup. Avoid
@@ -96,6 +98,10 @@ On 2026-12-06:
 
 - Roblox universe and place v2 metadata reads: **HTTP 200**; correct owner, root
   place and **PRIVATE** visibility verified.
+- Assets metadata and version listing: **HTTP 200**; existing current revision
+  **3**, `isPublished=false`, with versions **1, 2, 3** already present. These are
+  pre-existing versions, NOT results of this publishing test. Version-specific
+  content delivery was also denied with HTTP 403.
 - Existing place export through the documented
   `/asset-delivery-api/v1/assetId/87572859567710`: **HTTP 403**, `Scope not authorized.`
   Its documented permission is `legacy-asset:manage`. This is a requirement finding,
@@ -103,8 +109,14 @@ On 2026-12-06:
 - Actual local **Saved** deployment command ran and correctly stopped on that
   download HTTP 403 **before any mutation**. No backup bytes or Roblox revision
   were fabricated, and no template was uploaded.
-- Eight safety tests passed. Tests use explicitly labeled fixtures and do not
+- Ten safety tests passed (including current-revision pinning and backup failure). Tests use explicitly labeled fixtures and do not
   establish successful live publishing.
+- [Actual GitHub Build run 47668361207](https://github.com/sergey-martynov/Roblox-worlds/actions/runs/47668361207)
+  completed **successfully**, including tests, pinned installation, double build,
+  XML validation, and artifact upload.
+- Dispatching the real private-preservation workflow was attempted through GitHub
+  and returned **HTTP 403**, `Resource not accessible by personal access token`.
+  It requires repository **Actions: write**; no deployment run was created.
 - Rojo model built twice with identical output. Initial output SHA-256:
   `3dfcb864143828a3685ffcfbccb5c447504b69523608ce0ca9cd95e1c23af8a4`.
 

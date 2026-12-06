@@ -6,6 +6,8 @@ No third-party Python dependencies. Never forwards API credentials to CDN hosts.
 import argparse
 import datetime
 import hashlib
+import gzip
+import io
 import json
 import os
 from pathlib import Path
@@ -74,6 +76,13 @@ def download_place(location):
         data = response.read(150_000_001)
     if len(data) > 150_000_000:
         raise RobloxError('Place exceeds 150 MB safety limit')
+    # Roblox may gzip CDN responses, including newly saved Assets revisions.
+    # Bound decompressed bytes too; never upload the compressed transport wrapper.
+    if data.startswith(b'\x1f\x8b'):
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+            data = stream.read(150_000_001)
+        if len(data) > 150_000_000:
+            raise RobloxError('Decompressed place exceeds 150 MB safety limit')
     return data
 
 

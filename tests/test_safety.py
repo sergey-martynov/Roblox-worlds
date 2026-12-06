@@ -39,6 +39,26 @@ class SafetyTests(unittest.TestCase):
             with self.assertRaises(d.RobloxError):
                 d.download_place(url)
 
+    def test_gzip_cdn_download(self):
+        import gzip
+        import io
+        from unittest.mock import MagicMock
+        original = b'<roblox!fixture-content'
+        for body in [original, gzip.compress(original)]:
+            opener = MagicMock()
+            opener.open.return_value = io.BytesIO(body)
+            with patch.object(d.urllib.request, 'build_opener', return_value=opener):
+                self.assertEqual(d.download_place('https://example.rbxcdn.com/place'), original)
+
+    def test_corrupt_gzip_rejected(self):
+        import io
+        from unittest.mock import MagicMock
+        opener = MagicMock()
+        opener.open.return_value = io.BytesIO(b'\x1f\x8bbroken')
+        with patch.object(d.urllib.request, 'build_opener', return_value=opener):
+            with self.assertRaises((OSError, EOFError)):
+                d.download_place('https://example.rbxcdn.com/place')
+
     def test_backup_never_overwrites(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'original.rbxl'

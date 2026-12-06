@@ -1,0 +1,249 @@
+-- Offline behavior harness: runs the actual HUD source against minimal Roblox doubles.
+-- This is NOT a Roblox renderer or device acceptance test. See ../README.md.
+local function signal()
+    local result = { handlers = {} }
+    function result:Connect(callback)
+        local entry = { callback = callback, Connected = true }
+        function entry:Disconnect() self.Connected = false end
+        table.insert(self.handlers, entry)
+        return entry
+    end
+    function result:Fire(...)
+        local copy = { table.unpack(self.handlers) }
+        for _, entry in ipairs(copy) do
+            if entry.Connected then entry.callback(...) end
+        end
+    end
+    return result
+end
+
+local enumType = function()
+    return setmetatable({}, { __index = function(t, key)
+        local value = { Name = key }
+        rawset(t, key, value)
+        return value
+    end })
+end
+Enum = setmetatable({}, { __index = function(t, key)
+    local value = enumType()
+    rawset(t, key, value)
+    return value
+end })
+Color3 = { fromRGB = function(r, g, b) return { r, g, b } end }
+UDim = { new = function(scale, offset) return { Scale = scale, Offset = offset } end }
+UDim2 = { new = function(xs, xo, ys, yo)
+    return { X = UDim.new(xs, xo), Y = UDim.new(ys, yo) }
+end }
+UDim2.fromOffset = function(x, y) return UDim2.new(0, x, 0, y) end
+UDim2.fromScale = function(x, y) return UDim2.new(x, 0, y, 0) end
+Vector2 = { new = function(x, y) return { X = x, Y = y } end }
+table.clear = function(t) for key in pairs(t) do t[key] = nil end end
+
+local methods = {}
+function methods:IsA(class) return self.ClassName == class end
+function methods:FindFirstChild(name)
+    for _, child in ipairs(self.children) do
+        if child.Name == name then return child end
+    end
+end
+function methods:FindFirstChildOfClass(class)
+    for _, child in ipairs(self.children) do
+        if child:IsA(class) then return child end
+    end
+end
+function methods:WaitForChild(name, timeout)
+    assert(timeout and timeout <= 10, 'Unbounded dependency wait')
+    return self:FindFirstChild(name)
+end
+function methods:GetAttribute(key) return self.attributes[key] end
+function methods:GetAttributeChangedSignal(key)
+    self.attributeSignals[key] = self.attributeSignals[key] or signal()
+    return self.attributeSignals[key]
+end
+function methods:SetAttribute(key, value)
+    self.attributes[key] = value
+    self:GetAttributeChangedSignal(key):Fire()
+end
+function methods:GetPropertyChangedSignal(key)
+    self.propertySignals[key] = self.propertySignals[key] or signal()
+    return self.propertySignals[key]
+end
+function methods:IsDescendantOf(other)
+    local parent = self.Parent
+    while parent do
+        if parent == other then return true end
+        parent = parent.Parent
+    end
+    return false
+end
+function methods:Destroy()
+    self.Destroying:Fire()
+    self.Parent = nil
+end
+Instance = { new = function(class)
+    return setmetatable({
+        properties = { ClassName = class, AbsoluteSize = Vector2.new(390, 780) },
+        children = {}, attributes = {}, attributeSignals = {}, propertySignals = {},
+        ChildAdded = signal(), ChildRemoved = signal(), Activated = signal(), Destroying = signal(),
+    }, {
+        __index = function(t, key) return methods[key] or t.properties[key] end,
+        __newindex = function(t, key, value)
+            if key == 'Parent' then
+                local old = t.properties.Parent
+                if old then
+                    for index, child in ipairs(old.children) do
+                        if child == t then table.remove(old.children, index) break end
+                    end
+                    t.properties.Parent = nil
+                    old.ChildRemoved:Fire(t)
+                end
+                t.properties.Parent = value
+                if value then
+                    table.insert(value.children, t)
+                    value.ChildAdded:Fire(t)
+                end
+            else
+                t.properties[key] = value
+            end
+        end,
+    })
+end }
+
+local delays
+local function setup(withGui, withState)
+    delays = {}
+    task = { delay = function(seconds, callback)
+        assert(seconds == 7)
+        table.insert(delays, callback)
+    end }
+    warn = function() end
+    local player = Instance.new('Player')
+    local storage = Instance.new('ReplicatedStorage')
+    local selection = { SelectedObject = nil }
+    local input = { GamepadEnabled = true, LastInputTypeChanged = signal() }
+    local services = { Players = { LocalPlayer = player }, ReplicatedStorage = storage,
+        GuiService = selection, UserInputService = input }
+    game = { GetService = function(_, name) return assert(services[name], name) end }
+    local container
+    if withGui then
+        container = Instance.new('PlayerGui')
+        container.Name = 'PlayerGui'
+        container.Parent = player
+    end
+    if withState then
+        local state = Instance.new('Folder')
+        state.Name = 'LanternrootState'
+        state:SetAttribute('Phase', 'Day')
+        state:SetAttribute('Remaining', 125)
+        state:SetAttribute('Cycle', 2)
+        state.Parent = storage
+    end
+    assert(loadfile('src/world/client/Main.client.luau'))()
+    return player, storage, selection, input, container
+end
+local tests = 0
+local function check(value, message)
+    assert(value, message)
+    tests = tests + 1
+end
+local function child(parent, name) return assert(parent:FindFirstChild(name), name) end
+local player, storage, selection, input, container = setup(true, true)
+local gui = child(container, 'LanternrootHUD')
+local root = child(gui, 'SafeCanvas')
+local header = child(root, 'FieldJournal')
+local shade = child(root, 'JournalOverlay')
+local card = child(shade, 'JournalCard')
+local close = child(card, 'Continue')
+local help = child(header, 'Help')
+local toast = child(root, 'MessageToast')
+local phase = child(header, 'Phase')
+check(gui.ResetOnSpawn == false and gui.IgnoreGuiInset == false, 'Respawn and safe inset settings')
+check(shade.Visible and selection.SelectedObject == close, 'First-play help and gamepad focus')
+check(not help.Selectable and close.Size.Y.Offset == 44, 'Only overlay controls selectable; touch size')
+check(phase.Text == 'DAY  •  2:05  •  CYCLE 2', 'Initial state formatting')
+close.Activated:Fire()
+check(not shade.Visible and help.Selectable, 'Activated closes help')
+local supplies = child(header, 'Supplies')
+for key, attr in pairs({Seeds='Seeds', Glow='Glow', Harvests='Harvests', Nights='NightsSurvived'}) do
+    player:SetAttribute(attr, 12)
+    check(child(child(supplies, key), 'Value').Text == '12', 'Reactive ' .. attr)
+end
+player:SetAttribute('Seeds', 'bad')
+check(child(child(supplies, 'Seeds'), 'Value').Text == '0', 'Invalid numeric default')
+player:SetAttribute('Seeds', -8)
+check(child(child(supplies, 'Seeds'), 'Value').Text == '0', 'Negative clamp')
+player:SetAttribute('Glow', 0/0)
+check(child(child(supplies, 'Glow'), 'Value').Text == '0', 'NaN default')
+player:SetAttribute('HasFragment', true)
+check(child(header, 'Fragment').Text:match('Recovered'), 'Fragment flag')
+player:SetAttribute('Objective', 'Return to the beacon.')
+check(child(header, 'Objective').Text == 'NEXT  /  Return to the beacon.', 'Objective hook')
+player:SetAttribute('Message', '<b>Glow added</b>')
+check(toast.Visible and child(toast, 'Message').Text == '<b>Glow added</b>' and not child(toast, 'Message').RichText, 'Plain text toast')
+local stale = delays[#delays]
+player:SetAttribute('Message', 'Fragment recovered')
+stale()
+check(toast.Visible, 'Older timer cannot dismiss newer message')
+delays[#delays]()
+check(not toast.Visible, 'Toast expiry')
+help.Activated:Fire()
+player:SetAttribute('Message', 'Message during help')
+check(not toast.Visible, 'No overlay/toast collision')
+close.Activated:Fire()
+check(toast.Visible, 'Latest message presented after help closes')
+player:SetAttribute('Message', '')
+check(not toast.Visible, 'Empty message clears toast')
+local state = child(storage, 'LanternrootState')
+state:SetAttribute('Phase', 'Night')
+state:SetAttribute('Remaining', 9)
+check(phase.Text == 'NIGHT  •  0:09  •  CYCLE 2', 'Night/countdown hooks')
+state.Parent = nil
+check(phase.Text:match('CONNECTING'), 'State removal fallback')
+state:SetAttribute('Remaining', 61)
+check(phase.Text:match('CONNECTING'), 'Old state disconnected')
+local replacement = Instance.new('Folder')
+replacement.Name = 'LanternrootState'
+replacement.Parent = storage
+check(phase.Text == 'WAITING  •  0:00  •  CYCLE 0', 'Replacement state defaults')
+replacement:SetAttribute('Phase', 'Day')
+check(phase.Text:match('DAY'), 'Late state hooks')
+player:SetAttribute('Won', true)
+check(shade.Visible and child(card, 'Heading').Text == 'THE HOLLOW SHINES AGAIN', 'Victory overlay')
+check(child(child(card, 'Instructions'), 'Body').Text:match('reset proximity prompt'), 'Victory reset explanation')
+close.Activated:Fire()
+player:SetAttribute('Harvests', 13)
+check(not shade.Visible, 'Victory shown once, unrelated attributes do not reopen')
+player:SetAttribute('Won', false)
+player:SetAttribute('Won', true)
+check(shade.Visible, 'A new win can show again after reset')
+player:SetAttribute('Won', false)
+check(not shade.Visible and help.Selectable, 'Reset dismisses victory and restores selection')
+for _, size in ipairs({{320,568}, {390,780}, {844,320}, {1280,720}, {1920,1080}}) do
+    root.AbsoluteSize = Vector2.new(size[1], size[2])
+    root:GetPropertyChangedSignal('AbsoluteSize'):Fire()
+    check(header.Size.X.Offset <= size[1] - 20, 'Header fits ' .. size[1])
+    check(card.Size.X.Offset <= size[1] - 20 and card.Size.Y.Offset <= size[2] - 20, 'Modal fits viewport')
+    check(child(card, 'Instructions').Size.Y.Offset == -138, 'Scrolling content preserves close area')
+end
+help.Activated:Fire()
+selection.SelectedObject = nil
+input.LastInputTypeChanged:Fire(Enum.UserInputType.Gamepad1)
+check(selection.SelectedObject == close, 'Late gamepad focus')
+gui:Destroy()
+player:SetAttribute('Seeds', 80)
+check(child(child(supplies, 'Seeds'), 'Value').Text == '0', 'HUD cleanup disconnects observers')
+check(selection.SelectedObject == nil, 'Destroyed selection cleared')
+for _, callback in ipairs(delays) do callback() end
+-- PlayerGui can arrive after the bounded wait; no state dependency blocks UI.
+local latePlayer, lateStorage = setup(false, false)
+local lateGui = Instance.new('PlayerGui')
+lateGui.Name = 'PlayerGui'
+lateGui.Parent = latePlayer
+local lateRoot = child(child(lateGui, 'LanternrootHUD'), 'SafeCanvas')
+check(child(child(lateRoot, 'FieldJournal'), 'Phase').Text:match('CONNECTING'), 'Late PlayerGui, missing state')
+local lateState = Instance.new('Folder')
+lateState.Name = 'LanternrootState'
+lateState.Parent = lateStorage
+lateState:SetAttribute('Phase', 'Night')
+check(child(child(lateRoot, 'FieldJournal'), 'Phase').Text:match('NIGHT'), 'Late dependency recovers')
+print('PASS: ' .. tests .. ' HUD behavior assertions; actual Main.client.luau executed')

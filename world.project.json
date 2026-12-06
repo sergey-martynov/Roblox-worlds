@@ -1,0 +1,27 @@
+{
+  "name": "LanternrootHollow",
+  "globIgnorePaths": ["**/.validation/**", "**/node_modules/**", "**/__pycache__/**"],
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "Terrain": { "$className": "Terrain" }
+    },
+    "Lighting": { "$className": "Lighting" },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "LanternrootShared": { "$path": "src/world/shared" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "LanternrootServer": { "$path": "src/world/server" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "LanternrootClient": { "$path": "src/world/client" }
+      }
+    }
+  }
+}

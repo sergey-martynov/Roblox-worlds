@@ -26,6 +26,10 @@ jobs:
           cmp build/RobloxWorlds.rbxmx build/RobloxWorlds.second.rbxmx
           python3 -c 'import xml.etree.ElementTree as E; r=E.parse("build/RobloxWorlds.rbxmx").getroot(); assert r.tag == "roblox"; assert len(r.findall(".//Item[@class=\"ModuleScript\"]")) == 1'
           sha256sum build/RobloxWorlds.rbxmx
+      - name: Build and validate full Lanternroot Hollow place
+        run: |
+          .tools/rojo build world.project.json -o build/LanternrootHollow.rbxlx
+          python3 scripts/check_world.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: importable-model

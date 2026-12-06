@@ -1,0 +1,23 @@
+-- Lanternroot Hollow: all progression is session-only; no purchases or external assets.
+return table.freeze({
+	DaySeconds = 120,
+	NightSeconds = 60,
+	InitialSeeds = 3,
+	GrowSeconds = 18,
+	HarvestGlow = 3,
+	RequiredGlow = 12,
+	RequiredHarvests = 4,
+	RequiredNights = 1,
+	SafeRadius = 23,
+	PromptDistance = 11,
+	ActionCooldown = 0.4,
+	PlotCount = 6,
+	PlotLeaseSeconds = 90,
+	WispSpeed = 11,
+	WispChaseRadius = 36,
+	WispHitRadius = 4,
+	WispDamage = 20,
+	WispHitCooldown = 2,
+	WorldRadius = 92,
+	CheckpointCount = 3,
+})

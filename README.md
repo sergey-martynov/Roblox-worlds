@@ -1,5 +1,12 @@
 # Roblox-worlds
 
+## First world: Lanternroot Hollow
+
+Original gardening + night survival + checkpoint exploration prototype.
+See [world gameplay, build and private deployment](docs/LANTERNROOT.md).
+Build the complete place with ` .tools/rojo build world.project.json -o build/LanternrootHollow.rbxlx`.
+The original importable-model/preservation bootstrap below remains available separately.
+
 Build tooling and a fail-closed deployment bootstrap for **Caveman0010**'s private experience.
 
 ## Target (non-secret)

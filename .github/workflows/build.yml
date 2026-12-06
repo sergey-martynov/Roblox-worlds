@@ -1,0 +1,33 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Safety tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Install checksum-pinned Rojo
+        run: python3 scripts/install_rojo.py
+      - name: Build importable model twice and verify reproducibility
+        run: |
+          mkdir -p build
+          .tools/rojo build default.project.json -o build/RobloxWorlds.rbxmx
+          .tools/rojo build default.project.json -o build/RobloxWorlds.second.rbxmx
+          cmp build/RobloxWorlds.rbxmx build/RobloxWorlds.second.rbxmx
+          python3 -c 'import xml.etree.ElementTree as E; r=E.parse("build/RobloxWorlds.rbxmx").getroot(); assert r.tag == "roblox"; assert len(r.findall(".//Item[@class=\"ModuleScript\"]")) == 1'
+          sha256sum build/RobloxWorlds.rbxmx
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: importable-model
+          path: build/RobloxWorlds.rbxmx
+          retention-days: 14

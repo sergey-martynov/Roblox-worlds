@@ -1,0 +1,30 @@
+name: Private preservation deployment
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type SAVE-87572859567710 to save identical current content (not publish)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: roblox-place-87572859567710
+  cancel-in-progress: false
+jobs:
+  save:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'SAVE-87572859567710'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: roblox-private
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+      - name: Back up existing private content and save identical version
+        env:
+          ROBLOX_KEY: ${{ secrets.ROBLOX_KEY }}
+        run: python3 scripts/deploy.py --version-type Saved --backup-dir "$RUNNER_TEMP/roblox-backups"
+      # Never upload private world backups to artifacts in this PUBLIC repository.
+      # Runner-local backups are temporary; use local execution for retained backups.

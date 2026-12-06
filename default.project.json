@@ -1,0 +1,7 @@
+{
+  "name": "RobloxWorlds",
+  "tree": {
+    "$className": "Folder",
+    "RepositoryInfo": { "$path": "src/RepositoryInfo.luau" }
+  }
+}

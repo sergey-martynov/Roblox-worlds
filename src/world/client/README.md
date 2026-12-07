@@ -9,8 +9,14 @@ and is intentionally not edited here.
 
 - Core-UI safe inset, responsive dark forest/teal/amber journal, four stats,
   server-driven phase/countdown/cycle, next objective, fragment status.
-- First-play help appears once per LocalScript session; HELP reopens it.
-  Both buttons use `Activated` (touch, mouse, gamepad). Buttons have 44px targets.
+- Touch devices, safe-canvas widths below 600px, or heights below 500px default
+  to a compact strip (at most 300×52px) showing phase/countdown, HELP and `+`.
+  `+` expands the journal; `-` minimizes it. Explicit choice survives orientation
+  and viewport changes for this HUD session. Expanded mobile journals are 156px
+  high, with supplies/objective but no oversized title or fragment row.
+- Desktop defaults expanded (224px high) and shows first-play help once per
+  LocalScript session. Mobile startup help is intentionally opt-in via HELP.
+  All buttons use `Activated` (touch, mouse, gamepad), with 44px minimum targets.
   Short displays use a scrollable help/victory body with a fixed close button.
 - Gamepad selection moves into the open card and returns on close. The body
   and close button are linked for gamepad navigation. Standard Roblox movement,
@@ -32,11 +38,10 @@ All server-side mechanics and validation remain server-owned.
 
 ## Offline validation
 
-Run from the repository root (Node/npm needed only for the offline harness):
+Run from the repository root (uv/Python; no npm required):
 
 ```sh
-npm install --prefix src/world/client/.validation --cache src/world/client/.validation/cache --no-package-lock --no-audit --no-fund fengari-node-cli@0.1.0
-src/world/client/.validation/node_modules/.bin/fengari src/world/client/validation/behavior.lua.txt
+uv run --no-project --with lupa python -c "from lupa import LuaRuntime; from pathlib import Path; LuaRuntime().execute(Path('src/world/client/validation/behavior.lua.txt').read_text())"
 ```
 
 The harness executes the actual Lua-compatible Luau source with minimal Roblox
@@ -44,8 +49,12 @@ API doubles. It covers initial and changed attributes, bad numeric values,
 late/replaced dependencies, timed toast replacement, queued overlay messages,
 help/victory `Activated`, reset transitions, gamepad selection, teardown and
 viewport bounds at 320×568, 390×780, 844×320, 1280×720 and 1920×1080.
+Responsive regressions additionally cover initial mobile minimization (including
+safe 760×300), touch-enabled large screens, narrow/short non-touch screens,
+desktop toggling, expanded mobile bounds, both explicit preferences through
+portrait/landscape/desktop resizing, and help focus/cleanup while minimized.
 It is deliberately `.txt` so it is not shipped as executable Roblox source.
-Remove `.validation/` before integrating the folder; it is disposable tooling.
+
 
 An isolated Rojo model build can additionally verify LocalScript packaging.
 Neither that build nor this mock harness validates Roblox rendering or actual
@@ -58,6 +67,9 @@ controller/touch input. No Studio runtime is available in this environment.
 2. Device Emulator: phone portrait/landscape and desktop. Check safe notch/top
    bar inset, long objective truncation, modal scrolling and 44px close/help
    targets. Confirm normal jump/joystick and world prompts remain usable.
+   At safe 760×300, verify compact startup, countdown legibility, `+`/`-` and
+   HELP reachability; expand/minimize and rotate both ways without losing the
+   chosen state. Mobile must not show startup help automatically.
 3. Desktop click / touch tap / gamepad A: close first help, reopen HELP, navigate
    body and close button. Switch to gamepad while the card is already open.
 4. Change each stat, `Objective`, `HasFragment`, `Phase`, `Remaining`, `Cycle`.

@@ -147,6 +147,7 @@ local function startHud(container)
 	title.Font = Enum.Font.GothamBold
 	local phase = text("Phase", "CONNECTING TO THE HOLLOW…", 14, palette.amber, header)
 	local helpButton = button("Help", "HELP", header)
+	local toggleButton = button("ToggleJournal", "-", header)
 	local stats = make("Frame", { Name = "Supplies", BackgroundTransparency = 1 }, header)
 	local statLabels = {}
 	for index, key in ipairs({ "Seeds", "Glow", "Harvests", "Nights" }) do
@@ -240,6 +241,7 @@ local function startHud(container)
 		overlayMode = mode
 		shade.Visible = true
 		helpButton.Selectable = false
+		toggleButton.Selectable = false
 		toast.Visible = false
 		cardTitle.Text = mode == "victory" and "THE HOLLOW SHINES AGAIN" or "A LIGHT IN THE ROOTS"
 		body.Text = mode == "victory" and victoryCopy or helpCopy
@@ -253,6 +255,7 @@ local function startHud(container)
 	listen(close.Activated, function()
 		shade.Visible = false
 		helpButton.Selectable = true
+		toggleButton.Selectable = true
 		overlayMode = nil
 		if showMessage then
 			showMessage()
@@ -272,25 +275,41 @@ local function startHud(container)
 		end
 	end)
 
+	-- nil follows the device default; explicit choices survive every resize.
+	local minimized
+	local mobileLayout = false
 	local function layout()
 		local width = root.AbsoluteSize.X
 		local height = root.AbsoluteSize.Y
-		local compact = width < 600 or height < 500
+		local compact = UserInputService.TouchEnabled or width < 600 or height < 500
+		mobileLayout = compact
+		local collapsed = minimized
+		if collapsed == nil then
+			collapsed = compact
+		end
 		local margin = compact and 10 or 20
-		local headerWidth = math.max(1, math.min(compact and 440 or 540, width - margin * 2))
+		local headerWidth = math.max(1, math.min(collapsed and 300 or (compact and 440 or 540), width - margin * 2))
 		header.Position = UDim2.fromOffset(margin, margin)
-		header.Size = UDim2.fromOffset(headerWidth, compact and 216 or 224)
-		title.TextSize = compact and 16 or 19
+		header.Size = UDim2.fromOffset(headerWidth, collapsed and 52 or (compact and 156 or 224))
+		title.Visible = not collapsed and not compact
+		stats.Visible = not collapsed
+		objective.Visible = not collapsed
+		fragment.Visible = not collapsed and not compact
+		toggleButton.Text = collapsed and "+" or "-"
+		toggleButton.Position = UDim2.new(1, -48, 0, 4)
+		toggleButton.Size = UDim2.fromOffset(44, 44)
+		title.TextSize = 19
 		title.Position = UDim2.fromOffset(14, 10)
-		title.Size = UDim2.new(1, -92, 0, 38)
-		helpButton.Position = UDim2.new(1, -66, 0, 10)
+		title.Size = UDim2.new(1, -126, 0, 38)
+		helpButton.Position = UDim2.new(1, -104, 0, 4)
 		helpButton.Size = UDim2.fromOffset(52, 44)
-		phase.Position = UDim2.fromOffset(14, 49)
-		phase.Size = UDim2.new(1, -28, 0, 24)
-		stats.Position = UDim2.fromOffset(14, 80)
+		phase.Position = UDim2.fromOffset(collapsed and 8 or 14, (collapsed or compact) and 4 or 49)
+		phase.Size = UDim2.new(1, (collapsed or compact) and -120 or -28, 0, (collapsed or compact) and 44 or 24)
+		phase.TextSize = collapsed and 12 or 14
+		stats.Position = UDim2.fromOffset(14, compact and 52 or 80)
 		stats.Size = UDim2.new(1, -23, 0, 48)
-		objective.Position = UDim2.fromOffset(14, 138)
-		objective.Size = UDim2.new(1, -28, 0, compact and 48 or 56)
+		objective.Position = UDim2.fromOffset(14, compact and 106 or 138)
+		objective.Size = UDim2.new(1, -28, 0, compact and 42 or 56)
 		fragment.Position = UDim2.new(0, 14, 1, -25)
 		fragment.Size = UDim2.new(1, -28, 0, 18)
 		footer.Position = UDim2.new(1, -math.min(width - 20, 340) - 10, 1, -25)
@@ -306,6 +325,17 @@ local function startHud(container)
 	end
 	listen(root:GetPropertyChangedSignal("AbsoluteSize"), layout)
 	layout()
+	listen(toggleButton.Activated, function()
+		if shade.Visible then
+			return
+		end
+		if minimized == nil then
+			minimized = not mobileLayout
+		else
+			minimized = not minimized
+		end
+		layout()
+	end)
 
 	local function updatePlayer()
 		statLabels.Seeds.Text = tostring(numeric(player, "Seeds"))
@@ -325,6 +355,7 @@ local function startHud(container)
 			if overlayMode == "victory" then
 				shade.Visible = false
 				helpButton.Selectable = true
+				toggleButton.Selectable = true
 				overlayMode = nil
 				if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(card) then
 					GuiService.SelectedObject = helpButton
@@ -390,7 +421,10 @@ local function startHud(container)
 	end)
 	-- Subscribe before discovery: late replication and replacement both recover.
 	bindState(ReplicatedStorage:FindFirstChild("LanternrootState"))
-	showOverlay("help")
+	-- Mobile help is opt-in so first arrival does not cover gameplay.
+	if not mobileLayout then
+		showOverlay("help")
+	end
 	updatePlayer()
 	showMessage()
 

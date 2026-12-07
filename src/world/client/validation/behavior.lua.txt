@@ -80,9 +80,10 @@ function methods:Destroy()
     self.Destroying:Fire()
     self.Parent = nil
 end
+local viewport = Vector2.new(1280, 720)
 Instance = { new = function(class)
     return setmetatable({
-        properties = { ClassName = class, AbsoluteSize = Vector2.new(390, 780) },
+        properties = { ClassName = class, AbsoluteSize = viewport, Visible = true },
         children = {}, attributes = {}, attributeSignals = {}, propertySignals = {},
         ChildAdded = signal(), ChildRemoved = signal(), Activated = signal(), Destroying = signal(),
     }, {
@@ -110,7 +111,8 @@ Instance = { new = function(class)
 end }
 
 local delays
-local function setup(withGui, withState)
+local function setup(withGui, withState, width, height, touch)
+    viewport = Vector2.new(width or 1280, height or 720)
     delays = {}
     task = { delay = function(seconds, callback)
         assert(seconds == 7)
@@ -120,7 +122,7 @@ local function setup(withGui, withState)
     local player = Instance.new('Player')
     local storage = Instance.new('ReplicatedStorage')
     local selection = { SelectedObject = nil }
-    local input = { GamepadEnabled = true, LastInputTypeChanged = signal() }
+    local input = { GamepadEnabled = true, TouchEnabled = touch or false, LastInputTypeChanged = signal() }
     local services = { Players = { LocalPlayer = player }, ReplicatedStorage = storage,
         GuiService = selection, UserInputService = input }
     game = { GetService = function(_, name) return assert(services[name], name) end }
@@ -246,4 +248,67 @@ lateState.Name = 'LanternrootState'
 lateState.Parent = lateStorage
 lateState:SetAttribute('Phase', 'Night')
 check(child(child(lateRoot, 'FieldJournal'), 'Phase').Text:match('NIGHT'), 'Late dependency recovers')
+-- Responsive journal preference belongs to the session, not the orientation.
+for _, device in ipairs({{390,780,true}, {760,300,true}, {1280,720,true}, {590,720,false}, {760,300,false}, {1280,720,false}}) do
+    local p, s, focus, controls, pg = setup(true, true, table.unpack(device))
+    local g = child(pg, 'LanternrootHUD')
+    local canvas = child(g, 'SafeCanvas')
+    local journal = child(canvas, 'FieldJournal')
+    local modal = child(canvas, 'JournalOverlay')
+    local modalClose = child(child(modal, 'JournalCard'), 'Continue')
+    local helpAction = child(journal, 'Help')
+    local toggle = child(journal, 'ToggleJournal')
+    local mobile = device[3] or device[1] < 600 or device[2] < 500
+    local function resize(w, h)
+        canvas.AbsoluteSize = Vector2.new(w, h)
+        canvas:GetPropertyChangedSignal('AbsoluteSize'):Fire()
+        for _, action in ipairs({toggle, helpAction}) do
+            local x = action.Position.X.Scale * journal.Size.X.Offset + action.Position.X.Offset
+            local y = action.Position.Y.Offset
+            check(action.Size.X.Offset >= 44 and action.Size.Y.Offset >= 44
+                and x >= 0 and x + action.Size.X.Offset <= journal.Size.X.Offset
+                and y >= 0 and y + action.Size.Y.Offset <= journal.Size.Y.Offset,
+                '44px actions remain inside journal after resize')
+        end
+    end
+    local function collapsed()
+        check(journal.Size.Y.Offset <= 60 and journal.Size.X.Offset <= 300, 'Compact strip bounds')
+        check(not child(journal, 'Supplies').Visible and not child(journal, 'Objective').Visible
+            and not child(journal, 'Title').Visible and not child(journal, 'Fragment').Visible, 'Compact hides journal details')
+        check(child(journal, 'Phase').Visible and child(journal, 'Phase').Text:match('2:05'), 'Compact retains countdown')
+        check(toggle.Text:find('+', 1, true) and toggle.Visible and helpAction.Visible, 'Obvious expand and HELP remain reachable')
+    end
+    check(modal.Visible == not mobile, 'Only desktop auto-opens startup help')
+    if not mobile then modalClose.Activated:Fire() end
+    for _, action in ipairs({toggle, helpAction}) do
+        check(action.Size.X.Offset >= 44 and action.Size.Y.Offset >= 44, '44px HUD action targets')
+    end
+    if mobile then collapsed() else
+        check(child(journal, 'Supplies').Visible and journal.Size.Y.Offset == 224, 'Desktop starts expanded')
+        toggle.Activated:Fire()
+        collapsed()
+    end
+    toggle.Activated:Fire() -- Explicitly expanded, including both orientations.
+    for _, size in ipairs({{390,780}, {760,300}, {1280,720}, {760,300}, {390,780}}) do
+        resize(table.unpack(size))
+        check(child(journal, 'Supplies').Visible and child(journal, 'Objective').Visible, 'Expanded preference survives resize')
+        if device[3] or size[1] < 600 or size[2] < 500 then
+            check(journal.Size.Y.Offset <= 160 and not child(journal, 'Title').Visible, 'Mobile expanded journal compressed')
+        end
+    end
+    toggle.Activated:Fire()
+    for _, size in ipairs({{760,300}, {390,780}, {1280,720}}) do resize(table.unpack(size)); collapsed() end
+    focus.SelectedObject = toggle
+    helpAction.Activated:Fire()
+    check(modal.Visible and focus.SelectedObject == modalClose and not toggle.Selectable and not helpAction.Selectable, 'Help modal owns gamepad focus')
+    toggle.Activated:Fire()
+    collapsed() -- Even a queued background activation must not toggle through the modal.
+    modalClose.Activated:Fire()
+    check(focus.SelectedObject == toggle and toggle.Selectable and helpAction.Selectable, 'Close restores compact control focus')
+    helpAction.Activated:Fire()
+    g:Destroy()
+    check(focus.SelectedObject == nil, 'Modal teardown clears focus')
+    toggle.Activated:Fire()
+    check(not child(journal, 'Supplies').Visible, 'Teardown disconnects toggle')
+end
 print('PASS: ' .. tests .. ' HUD behavior assertions; actual Main.client.luau executed')
